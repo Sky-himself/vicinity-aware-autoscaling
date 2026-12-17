@@ -1,0 +1,36 @@
+config,states_without_home,capacity_errors,eligibility_errors,bounds_errors,demand_errors,rejected_actions,first_example,min_positive_mu,remote_only_states
+16,0,0,0,0,0,,,25.0,
+17,0,0,0,0,0,,,5.0,
+18,0,0,0,0,0,,,25.0,
+19,0,0,0,0,0,,,25.0,
+22,0,0,0,0,0,,,25.0,
+23,0,0,0,0,0,,,10.0,
+24,0,0,0,0,0,,,25.0,
+25,0,0,0,0,0,,,25.0,
+26,0,0,0,0,0,,,1214.5,
+27,0,0,0,0,0,SERVER_CPU_EXCEEDED=1,262 api resize vertical_up,900.0,
+28,0,0,0,0,0,SERVER_CPU_EXCEEDED=1,374 api resize vertical_up,375.0,
+29,0,0,0,0,0,,,1214.5,
+30,0,0,0,0,0,,,25.0,
+33,0,0,0,0,0,SERVER_CPU_EXCEEDED=3,63 ms588 resize vertical_down,143.0,
+34,0,0,0,0,0,SERVER_CPU_EXCEEDED=7,677 ms150 resize vertical_up,18.5,
+35,0,0,0,0,0,,,3750.0,
+36,0,0,0,0,0,,,3750.0,
+37,12,0,0,0,0,SERVER_CPU_EXCEEDED=2,609 ms588 resize vertical_up,25.0,ms588@710 ms588@711 ms588@712 ms588@713 ms588@714 ms588@715 ms588@716 ms588@717 ms588@718 ms588@719 ms588@720 ms588@721
+38,0,0,0,0,0,SERVER_CPU_EXCEEDED=1,683 ms150 spawn horizontal_spawn,20.0,
+39,10,0,0,0,0,SERVER_CPU_EXCEEDED=43 DUPLICATE_IN_BATCH=4,69 ms693 resize vertical_down,13.5,ms693@490 ms693@491 ms693@492 ms693@493 ms693@494 ms693@495 ms693@496 ms693@497 ms693@498 ms693@499
+40,0,0,0,0,0,SERVER_CPU_EXCEEDED=4 DUPLICATE_IN_BATCH=1,60 ms693 resize vertical_up,15.0,
+41,0,0,0,0,0,,,3750.0,
+42,0,0,0,0,0,,,3750.0,
+43,0,0,0,0,0,SERVER_CPU_EXCEEDED=5,3 ms859 spawn horizontal_spawn,25.0,
+44,0,0,0,0,0,SERVER_CPU_EXCEEDED=46 DUPLICATE_IN_BATCH=4,3 ms859 spawn horizontal_spawn,13.5,
+45,0,0,0,0,0,SERVER_CPU_EXCEEDED=8,3 ms215 spawn horizontal_spawn,3750.0,
+46,0,0,0,0,0,,,3750.0,
+47,1,0,0,0,0,SERVER_CPU_EXCEEDED=9 DUPLICATE_IN_BATCH=1,3 ms859 spawn horizontal_spawn,13.5,ms588@634
+48,0,0,0,0,0,SERVER_CPU_EXCEEDED=1 DUPLICATE_IN_BATCH=1,506 ms150 resize vertical_up,63.5,
+49,0,0,0,0,0,,,63.5,
+50,14,0,0,0,0,,,325.0,ms150@664 ms150@665 ms150@666 ms150@667 ms150@668 ms150@669 ms150@670 ms150@671 ms150@672 ms150@673 ms150@674 ms150@675 ms150@676 ms150@677
+51,1,0,0,0,0,,,50.0,ms150@657
+52,0,0,0,0,0,,,3750.0,
+53,0,0,0,0,0,,,3750.0,
+54,0,0,0,0,0,,,25.0,
