@@ -14,3 +14,7 @@ results/**
 .mplconfig/
 proposed_method_complete*.tex
 temp tools/
+
+# Local replay environments and private Phase 1 backups
+/.venv-*/
+/ViPA-Phase1/

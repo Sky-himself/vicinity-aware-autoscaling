@@ -1,0 +1,5 @@
+# Direct dependencies for the CPU replay. The original torch build was 2.7.1+cu118.
+torch==2.7.1
+numpy==2.5.3
+matplotlib==3.11.2
+PyYAML==6.0.3

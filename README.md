@@ -16,6 +16,13 @@ repository presents the broader autoscaling research.
 final contribution statements, and numbered
 paper-figure mappings will be added when that manuscript is ready.
 
+## IEEE Access revision
+
+See the [Phase 1 replay guide](experiments/ieee_access/README.md) for the
+35-configuration evaluation and the [frozen summary](experiments/ieee_access/reference/summary.json).
+This uses the sibling training repository and scores Alibaba windows 61–721.
+The general campaign runner below includes the warm-up windows.
+
 ## Research implemented here
 
 - Forecast-driven scaling decisions using recent observations and a prediction

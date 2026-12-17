@@ -20,6 +20,39 @@ The launcher uses the training environment for PyTorch and the simulator environ
 
 Both local revision branches are named codex/ieee-access-revision. The baseline CSVs come from the original audit. reference/verify.csv pins the 35 scenario IDs and historical run IDs. The program regenerates logs independently of any existing results tree. It never picks the newest directory.
 
+## Verify the frozen baseline
+
+From the simulator root, with both repositories on their Phase 1 revisions,
+run the following before making changes. The checksum list covers the archived
+research inputs, replay scripts, reference CSVs, training-side checkpoint
+copies, baseline summary and authorization counts. It excludes documentation,
+virtual environments, machine paths and generated logs.
+
+```bash
+sha256sum --check --quiet experiments/ieee_access/reference/phase1.sha256
+```
+
+The [summary](reference/summary.json) and [writer checks](reference/authorization.csv)
+were identical in the original replay and the recovery run. The latter used
+freshly extracted source archives without the original results directory.
+The 10,211 authorization checks used the resolved actor. No writes were denied.
+The false design result records the known Phase 1 failures.
+
+Keep this manifest fixed. Later simulator or training edits should produce
+checksum differences. Compare subsequent outputs against the baseline CSVs.
+Use a new directory under results/ for every run. Private manuscript files,
+archive ZIPs and per-replica logs are kept outside version control.
+
+For a single Python 3.12 environment, install the replay dependencies and
+set VIPA_PYTHON to that interpreter. The requirements file records the direct
+versions used for replay. The existing two-environment launcher also works.
+
+```bash
+python3.12 -m venv .venv-replay
+.venv-replay/bin/python -m pip install -r experiments/ieee_access/requirements.txt
+VIPA_PYTHON="$PWD/.venv-replay/bin/python" bash experiments/ieee_access/run.sh results/replay-clean
+```
+
 ## Interpretation
 
 - Exit 0 means the reference comparisons passed and no additional hard errors were detected. Inspect summary.json for the separate design result. Exit 2 from a completed strict replay means the known home-placement or rejected-action checks failed. Exit 1 includes baseline differences or execution failures. After a deliberate algorithm change review differences.json even when the design checks pass.

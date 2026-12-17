@@ -1,0 +1,10 @@
+{
+  "configurations": 35,
+  "baseline_differences": 0,
+  "draft_cell_mismatches": 0,
+  "remote_only": 38,
+  "rejected": 142,
+  "other_constraint_errors": 0,
+  "denied_writes": 0,
+  "design_pass": false
+}
