@@ -35,6 +35,7 @@ def cluster_manager_cycle(
     scan_ms: Callable[[str], CycleIntent | None],
     allocate: Callable[[CycleIntent], tuple[list[Any], Any]],
     resolve_help: Callable[..., list[Any]],
+    local_plan: list[Any] | None = None,
 ) -> list[Any]:
     """Run Algorithm 2 for window ``tau``.
 
@@ -53,7 +54,8 @@ def cluster_manager_cycle(
         cid = env.get_app_owner_cluster_id(ms_id)
         by_cluster.setdefault(cid, []).append(ms_id)
 
-    actions: list[Any] = []
+    # The allocator reads earlier grants to avoid booking capacity twice.
+    actions: list[Any] = local_plan if local_plan is not None else []
     help_q: list[Any] = []
     release_q: list[Any] = []
     for cid in sorted(by_cluster):

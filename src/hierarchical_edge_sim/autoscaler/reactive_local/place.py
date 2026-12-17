@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from hierarchical_edge_sim.autoscaler.common.budget import subtract_pending
 from hierarchical_edge_sim.autoscaler.common.distribute import alloc_serves
 from hierarchical_edge_sim.autoscaler.common.mu_scale import remain_to_mu
 from hierarchical_edge_sim.env.api import Env, ResizeAction, SpawnAction
@@ -86,7 +87,12 @@ def grow_existing_instances(
     ram_modeled = spec.ram_per_request_mb > EPS
     remain_cpu, remain_ram = req.remain_cpu, req.remain_ram
     pending_term = _pending_terminates(pending)
-    replicas = _grow_replicas(env, req.ms_id, req.home_cluster_id, members, pending_term)
+    # One mutation per container per tick. Continue with other replicas
+    # and placement candidates if the local pass already resized this one.
+    unavailable = pending_term | {
+        action.container_id for action in pending if getattr(action, "type", "") == "resize"
+    }
+    replicas = _grow_replicas(env, req.ms_id, req.home_cluster_id, members, unavailable)
     actions: list[ResizeAction] = []
     work = list(pending)
     for cid, sid, _cluster_id in replicas:
@@ -241,48 +247,6 @@ def schedule_placements(
         if remain_cpu > EPS or remain_ram > EPS:
             unmet.append(req)
     return actions, unmet
-
-
-def subtract_pending(
-    env: Env,
-    pending: list,
-    free_cpu: dict[str, float],
-    free_ram: dict[str, float],
-) -> None:
-    for action in pending:
-        kind = getattr(action, "type", "")
-        if kind == "resize":
-            cid = getattr(action, "container_id", "")
-            if cid not in env.world.containers:
-                continue
-            container = env.get_container(cid)
-            sid = container.server_id
-            if sid not in free_cpu:
-                continue
-            if action.cpu_alloc_cores is not None:
-                free_cpu[sid] -= float(action.cpu_alloc_cores) - container.cpu_alloc_cores
-            if action.ram_alloc_mb is not None:
-                free_ram[sid] -= float(action.ram_alloc_mb) - container.ram_alloc_mb
-        elif kind == "spawn":
-            sid = getattr(action, "server_id", "")
-            if sid not in free_cpu:
-                continue
-            cpu = getattr(action, "cpu_alloc_cores", None)
-            ram = getattr(action, "ram_alloc_mb", None)
-            if cpu is not None:
-                free_cpu[sid] -= float(cpu)
-            if ram is not None:
-                free_ram[sid] -= float(ram)
-        elif kind == "terminate":
-            cid = getattr(action, "container_id", "")
-            if cid not in env.world.containers:
-                continue
-            container = env.get_container(cid)
-            sid = container.server_id
-            if sid not in free_cpu:
-                continue
-            free_cpu[sid] += container.cpu_alloc_cores
-            free_ram[sid] += container.ram_alloc_mb
 
 
 def _pending_terminates(pending: list) -> set[str]:

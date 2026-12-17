@@ -170,6 +170,8 @@ class ProactiveAutoScaler:
                 )
             return None
 
+        local_plan: list[Any] = []
+
         def allocate(
             intent: CycleIntent, queued_releases: list | None = None
         ) -> tuple[list[Any], HelpRequest | ReleaseIntent | list | None]:
@@ -190,6 +192,7 @@ class ProactiveAutoScaler:
                     need_cpu=intent.need_cpu,
                     need_ram=intent.need_ram,
                     sustained=intent.sustained,
+                    pending=local_plan,
                 )
                 if (ms_actions or leftover is not None) and intent.window_index is not None:
                     self._pending_proactive_window[intent.ms_id] = intent.window_index
@@ -203,10 +206,12 @@ class ProactiveAutoScaler:
                 delta_cpu=intent.need_cpu,
                 delta_ram=intent.need_ram,
                 queued_releases=queued_releases,
+                pending=local_plan,
             )
 
         actions = cluster_manager_cycle(
-            env, tau, scan_ms=scan_ms, allocate=allocate, resolve_help=resolve_help
+            env, tau, scan_ms=scan_ms, allocate=allocate, resolve_help=resolve_help,
+            local_plan=local_plan,
         )
         arm_floor_kills(env, actions, self._state)
         self._pending_ms = {

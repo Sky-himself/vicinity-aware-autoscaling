@@ -95,6 +95,8 @@ class ReactiveLocalAutoscaler:
                 )
             return None
 
+        local_plan: list[Any] = []
+
         def allocate(
             intent: CycleIntent,
             queued_releases: list | None = None,
@@ -118,6 +120,7 @@ class ReactiveLocalAutoscaler:
                     need_cpu=intent.need_cpu,
                     need_ram=intent.need_ram,
                     sustained=intent.sustained,
+                    pending=local_plan,
                 )
             return ladder_down(
                 env,
@@ -128,10 +131,12 @@ class ReactiveLocalAutoscaler:
                 delta_cpu=intent.need_cpu,
                 delta_ram=intent.need_ram,
                 queued_releases=queued_releases,
+                pending=local_plan,
             )
 
         actions = cluster_manager_cycle(
-            env, tau, scan_ms=scan_ms, allocate=allocate, resolve_help=resolve_help
+            env, tau, scan_ms=scan_ms, allocate=allocate, resolve_help=resolve_help,
+            local_plan=local_plan,
         )
         arm_floor_kills(env, actions, self._state)
         self._pending_ms = {

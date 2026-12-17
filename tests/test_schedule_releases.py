@@ -175,19 +175,9 @@ def test_schedule_releases_shrinks_leftover_too_small_for_instance(tmp_path):
 
 def test_schedule_releases_never_kills_last_replica(tmp_path):
     env = _write_world(tmp_path, borrowed_cpu=0.5, borrowed_ram=256.0)
-    env.apply_actions(
-        [
-            TerminateAction(
-                type="terminate",
-                ms_id="api",
-                container_id="c-api-1",
-                reason="scripted",
-                tau=1,
-            )
-        ],
-        tau=1,
-        autoscaler_name="scripted",
-    )
-    actions = schedule_releases(env, [_xi(env, 8.0, 2048.0)], pending=[], tau=1)
+    # Simulate an adversarial pending plan. The environment now blocks
+    # actual removal of the last home replica before it can reach this state.
+    pending = [TerminateAction(type="terminate", ms_id="api", container_id="c-api-1")]
+    actions = schedule_releases(env, [_xi(env, 8.0, 2048.0)], pending=pending, tau=1)
     assert actions == []
     assert "c-api-2" in env.world.containers

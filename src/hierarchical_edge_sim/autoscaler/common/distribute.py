@@ -8,6 +8,7 @@ from typing import Protocol
 from hierarchical_edge_sim.env.api import Env, NeedHorizontalAction, ResizeAction
 from hierarchical_edge_sim.env.config import EPS, MicroserviceSpec, quantize_resource
 
+from .budget import subtract_pending
 from .mu_scale import remain_to_mu
 
 
@@ -45,11 +46,15 @@ def distribute_up(
     delta_ram: float,
     tau: int,
     reason: str = "reactive_up",
+    pending: list | None = None,
 ) -> list[ResizeAction | NeedHorizontalAction]:
-    _ = env
     if not replicas or (delta_cpu <= EPS and delta_ram <= EPS):
         return []
 
+    free_cpu, free_ram = {}, {}
+    for sid in {rep.server_id for rep in replicas if rep.server_id}:
+        free_cpu[sid], free_ram[sid] = env.get_server_free(sid)
+    subtract_pending(env, pending or [], free_cpu, free_ram)
     ram_modeled = spec.ram_per_request_mb > EPS
     rho_cpu = spec.cpu_per_request_cores
     rho_ram = spec.ram_per_request_mb
@@ -83,9 +88,14 @@ def distribute_up(
             if ram_modeled and rho_ram > EPS
             else add_mu
         )
-        room_mu_cpu = r.room_up_cpu / rho_cpu
+        # Co-located replicas compete for a single projected worker budget.
+        room_cpu, room_ram = r.room_up_cpu, r.room_up_ram
+        if r.server_id:
+            room_cpu = min(spec.cpu_max_cores - r.cpu_alloc, max(0.0, free_cpu[r.server_id]))
+            room_ram = min(spec.ram_max_mb - r.ram_alloc, max(0.0, free_ram[r.server_id]))
+        room_mu_cpu = room_cpu / rho_cpu
         room_mu_ram = (
-            r.room_up_ram / rho_ram if ram_modeled and rho_ram > EPS else add_mu
+            room_ram / rho_ram if ram_modeled and rho_ram > EPS else add_mu
         )
         if ram_modeled and mu_ram + EPS < mu_cpu:
             if remain_ram <= EPS:
@@ -100,8 +110,8 @@ def distribute_up(
             give_ram = max(0.0, add_mu - spare_ram_mu) * rho_ram if ram_modeled else 0.0
         if add_mu <= EPS:
             continue
-        give_cpu = min(give_cpu, r.room_up_cpu)
-        give_ram = min(give_ram, r.room_up_ram) if ram_modeled else 0.0
+        give_cpu = min(give_cpu, room_cpu)
+        give_ram = min(give_ram, room_ram) if ram_modeled else 0.0
         new_cpu = quantize_resource(r.cpu_alloc + give_cpu)
         new_ram = quantize_resource(r.ram_alloc + give_ram if ram_modeled else r.ram_alloc)
         if not alloc_serves(new_cpu, new_ram, spec, ram_modeled):
@@ -119,6 +129,9 @@ def distribute_up(
                 tau=tau,
             )
         )
+        if r.server_id:
+            free_cpu[r.server_id] -= new_cpu - r.cpu_alloc
+            free_ram[r.server_id] -= new_ram - r.ram_alloc
         remain_cpu = max(0.0, remain_cpu - add_mu * rho_cpu)
         if ram_modeled and rho_ram > EPS:
             remain_ram = max(0.0, remain_ram - add_mu * rho_ram)
@@ -180,8 +193,10 @@ def distribute_down(
         if take_cpu <= EPS and take_ram <= EPS:
             continue
         floor_cpu, floor_ram = _down_floors(spec, ram_modeled, mu_tgt)
-        new_cpu = quantize_resource(max(floor_cpu, r.cpu_alloc - take_cpu))
-        new_ram = quantize_resource(max(floor_ram, r.ram_alloc - take_ram))
+        # A fleet hold target can exceed this replica's allocation. It can
+        # veto a reduction, but must never turn a decrease into growth.
+        new_cpu = min(r.cpu_alloc, quantize_resource(max(floor_cpu, r.cpu_alloc - take_cpu)))
+        new_ram = min(r.ram_alloc, quantize_resource(max(floor_ram, r.ram_alloc - take_ram)))
         if abs(new_cpu - r.cpu_alloc) <= EPS and abs(new_ram - r.ram_alloc) <= EPS:
             continue
         old_mu = alloc_mu(r.cpu_alloc, r.ram_alloc, spec, ram_modeled)

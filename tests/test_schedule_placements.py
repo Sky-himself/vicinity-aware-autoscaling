@@ -389,3 +389,17 @@ def test_home_recycle_after_phase1_release(tmp_path):
     assert not has_loan(env.get_server("c1-w2"), "c1", "api")
     assert not any(isinstance(a, ResizeAction) and a.reason == "vicinity_up" for a in actions)
     assert any(isinstance(a, SpawnAction) and a.server_id == "c1-w2" for a in actions)
+
+
+def test_vicinity_skips_replica_already_resized_locally(tmp_path):
+    env = _local_before_remote_world(tmp_path)
+    members = env.list_vicinity_members("v1")
+    cpu, ram = snapshot_free(env, members)
+    pending = [ResizeAction(type="resize", ms_id="api", container_id="c-api-1",
+                            cpu_alloc_cores=1.5, ram_alloc_mb=768.0, tau=1)]
+    subtract_pending(env, pending, cpu, ram)
+    actions, _, _ = grow_existing_instances(
+        env, _rho(env), members=members, pending=pending,
+        free_cpu=cpu, free_ram=ram, tau=1,
+    )
+    assert all(a.container_id != "c-api-1" for a in actions)

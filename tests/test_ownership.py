@@ -281,3 +281,20 @@ def test_split_owner_yaml_stamps_each_microservice_on_its_seed_cluster(project_r
     assert caps == {"c1": 8.0, "c2": 8.0, "c3": 32.0}
     assert {edge.ms for edge in env.world_spec.latency_ms} == {5.0}
     assert len(env.world_spec.latency_ms) == 3
+
+
+def test_same_batch_preserves_last_home_even_with_remote_capacity(tmp_path):
+    env = Env.from_config(_write_two_cluster(tmp_path))
+    for host, cid in [("c2", "borrowed"), ("c1", "c-api-2")]:
+        assert env.request_worker_owner_scale(
+            actor_cluster_id=host, act="spawn", ms_id="api",
+            server_id=f"{host}-w1", container_id=cid,
+        ).ok
+    results = env.apply_actions([
+        TerminateAction(type="terminate", ms_id="api", container_id=cid, actor_cluster_id="c1")
+        for cid in ("c-api-1", "c-api-2")
+    ], tau=1)
+    assert [res.code for res in results] == [
+        TerminateResultCode.OK, TerminateResultCode.LAST_HOME_REPLICA,
+    ]
+    assert set(env.get_microservice("api").container_ids) == {"borrowed", "c-api-2"}

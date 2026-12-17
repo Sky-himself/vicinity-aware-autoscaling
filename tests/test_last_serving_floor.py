@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from hierarchical_edge_sim.autoscaler.common.distribute import ReplicaView, distribute_down
+from hierarchical_edge_sim.autoscaler.common.distribute import ReplicaView, distribute_down, distribute_up
 from hierarchical_edge_sim.autoscaler.reactive_local.horizontal import (
     horizontal_down,
     rank_reclaim_order,
@@ -244,6 +244,52 @@ def test_horizontal_down_ignores_borrowed_replicas():
         skip_ids=set(),
         tau=10,
         spec=spec,
+        n_live=3,
         mu_tgt=1.0,
     )
     assert terms == []
+
+
+def test_shared_worker_reserves_prior_spawn_and_each_resize():
+    from hierarchical_edge_sim.env.api import SpawnAction
+
+    class Worker:
+        def get_server_free(self, sid):
+            assert sid == "c1-w1"
+            return 1.5, 1024.0
+
+    actions = distribute_up(
+        env=Worker(), ms_id="api", spec=_spec(), params=ReactiveLocalParams(),
+        replicas=[_view(cid, cpu=1.0, ram=512.0) for cid in ("a", "b")],
+        delta_cpu=2.0, delta_ram=100.0, tau=1,
+        pending=[SpawnAction(type="spawn", ms_id="other", server_id="c1-w1",
+                             container_id="new", cpu_alloc_cores=0.5, ram_alloc_mb=256.0)],
+    )
+    assert [a.cpu_alloc_cores for a in actions if a.type == "resize"] == [2.0]
+    assert actions[-1].residual_cpu_cores == 1.0
+
+
+def test_down_hold_cannot_increase_small_replica():
+    actions = distribute_down(
+        env=None, ms_id="api", spec=_spec(), params=ReactiveLocalParams(),
+        replicas=[_view("a", cpu=1.0, ram=1024.0)], delta_cpu=0.1, delta_ram=256.0,
+        tau=1, mu_tgt=3000.0,
+    )
+    assert len(actions) == 1
+    assert actions[0].cpu_alloc_cores == 1.0
+    assert actions[0].ram_alloc_mb == 768.0
+
+
+def test_positive_load_hold_is_distinct_from_a_packed_increment():
+    from hierarchical_edge_sim.autoscaler.common.mu_scale import target_mu
+    from hierarchical_edge_sim.autoscaler.reactive_local.horizontal import packed_spawn_size
+    from dataclasses import replace
+
+    params = ReactiveLocalParams(min_mu_step=25.0)
+    assert target_mu({"Lambda": 1.0, "sla_timeout_sec": 1.0}, params) == 25.0
+    assert target_mu({"Lambda": 0.0}, params) == 0.0
+    spec = replace(_spec(), cpu_per_request_cores=0.01, ram_per_request_mb=1.0)
+    assert packed_spawn_size(
+        remain_cpu=0.05, remain_ram=5.0, spec=spec, free_cpu=4.0,
+        free_ram=4096.0, min_mu_step=params.min_mu_step,
+    ) == (0.55, 261.0, 0.05, 5.0)

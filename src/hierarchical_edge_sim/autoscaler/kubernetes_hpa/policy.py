@@ -6,6 +6,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from typing import Any
 
+from hierarchical_edge_sim.autoscaler.common.budget import subtract_pending
 from hierarchical_edge_sim.autoscaler.reactive_local.horizontal import (
     home_cluster_id,
     rank_servers_for_spawn,
@@ -29,13 +30,13 @@ class KubernetesHpaAutoscaler:
             return []
         actions: list[Any] = []
         for ms_id in env.list_microservices():
-            actions.extend(self._decide_ms(env, ms_id, tau))
+            actions.extend(self._decide_ms(env, ms_id, tau, actions))
         return actions
 
     def on_actions_applied(self, results: list) -> None:
         return None
 
-    def _decide_ms(self, env: Env, ms_id: str, tau: int) -> list[Any]:
+    def _decide_ms(self, env: Env, ms_id: str, tau: int, pending: list) -> list[Any]:
         live_ids = sorted(env.get_microservice(ms_id).container_ids)
         current = len(live_ids)
         util = _average_cpu_util(env, live_ids, tau)
@@ -58,7 +59,7 @@ class KubernetesHpaAutoscaler:
                 scale_up_pods=self.params.scale_up_pods,
                 scale_up_percent=self.params.scale_up_percent,
             )
-            return _spawn_home(env, ms_id, tau, n_add=target_n - current)
+            return _spawn_home(env, ms_id, tau, n_add=target_n - current, pending=pending)
         conservative = max(hist)
         if conservative < current:
             n_kill = current - max(conservative, self.params.min_replicas)
@@ -104,7 +105,7 @@ def _template_size(env: Env, ms_id: str) -> tuple[float, float]:
     return cpu, ram
 
 
-def _spawn_home(env: Env, ms_id: str, tau: int, n_add: int) -> list[Any]:
+def _spawn_home(env: Env, ms_id: str, tau: int, n_add: int, pending: list) -> list[Any]:
     if n_add <= 0:
         return []
     home = home_cluster_id(env, ms_id)
@@ -115,6 +116,7 @@ def _spawn_home(env: Env, ms_id: str, tau: int, n_add: int) -> list[Any]:
         fc, fr = env.get_server_free(sid)
         free_cpu[sid] = fc
         free_ram[sid] = fr
+    subtract_pending(env, pending, free_cpu, free_ram)
     ranked = rank_servers_for_spawn(env, ms_id, home)
     actions: list[Any] = []
     placed = 0

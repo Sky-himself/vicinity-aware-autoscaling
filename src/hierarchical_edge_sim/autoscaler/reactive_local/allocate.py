@@ -191,6 +191,7 @@ def ladder_up(
     need_cpu: float,
     need_ram: float,
     sustained: bool,
+    pending: list | None = None,
 ) -> tuple[list[Any], HelpRequest | None]:
     """Algorithm allocate Up: Vertical (unless sustained) → Horizontal → optional leftover ρ."""
     spec = obs["spec"]
@@ -210,6 +211,7 @@ def ladder_up(
             delta_ram=need_ram,
             tau=tau,
             reason="vertical_up",
+            pending=pending,
         )
         remain_cpu, remain_ram = leftover_from_need_horizontal(bev)
         if not any(getattr(a, "type", "") == "need_horizontal" for a in bev):
@@ -224,7 +226,7 @@ def ladder_up(
         remain_cpu=remain_cpu,
         remain_ram=remain_ram,
         tau=tau,
-        pending_resize=actions,
+        pending_resize=[*(pending or []), *actions],
         min_mu_step=params.min_mu_step,
     )
     actions.extend(spawns)
@@ -255,6 +257,7 @@ def ladder_down(
     delta_cpu: float,
     delta_ram: float,
     queued_releases: list | None = None,
+    pending: list | None = None,
 ) -> tuple[list[Any], ReleaseIntent | list[ReleaseIntent] | None]:
     """Algorithm allocate Down: split ξ first, then Vertical/Horizontal on N_c.
 
@@ -315,7 +318,7 @@ def ladder_down(
             owner_cluster_id=owner,
             freed_cpu=freed_cpu,
             freed_ram=freed_ram,
-            pending=actions,
+            pending=[*(pending or []), *actions],
             tau=tau,
             queued_releases=[*(queued_releases or []), *leftovers],
         )
@@ -450,7 +453,11 @@ def floor_extra_reclaimable(env: Env, ms_id: str, container_id: str, spec: Micro
     container = env.get_container(container_id)
     if container.microservice_id != ms_id:
         return False
-    if len(env.get_microservice(ms_id).container_ids) <= 1:
+    owner = home_cluster_id(env, ms_id)
+    if env.get_server(container.server_id).cluster_id != owner or not any(
+        cid != container_id and env.get_server(env.get_container(cid).server_id).cluster_id == owner
+        for cid in env.get_microservice(ms_id).container_ids
+    ):
         return False
     ram_modeled = spec.ram_per_request_mb > EPS
     return alloc_mu(container.cpu_alloc_cores, container.ram_alloc_mb, spec, ram_modeled) <= EPS

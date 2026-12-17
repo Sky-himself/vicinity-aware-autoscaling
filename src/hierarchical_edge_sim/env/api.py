@@ -71,6 +71,7 @@ class TerminateResultCode(str, Enum):
     OK = "OK"
     UNKNOWN_CONTAINER = "UNKNOWN_CONTAINER"
     LAST_REPLICA = "LAST_REPLICA"
+    LAST_HOME_REPLICA = "LAST_HOME_REPLICA"
     MS_MISMATCH = "MS_MISMATCH"
     DUPLICATE_IN_BATCH = "DUPLICATE_IN_BATCH"
     NOT_AUTHORIZED = "NOT_AUTHORIZED"
@@ -811,6 +812,22 @@ class Env:
                 ram_alloc_mb=container.ram_alloc_mb,
             )
 
+        # Check live state after each earlier termination in the same batch.
+        owner = self.get_app_owner_cluster_id(ms.id)
+        if self.get_server(container.server_id).cluster_id == owner and not any(
+            cid != container_id and self.get_server(self.get_container(cid).server_id).cluster_id == owner
+            for cid in ms.container_ids
+        ):
+            return TerminateResult(
+                ok=False,
+                code=TerminateResultCode.LAST_HOME_REPLICA,
+                container_id=container_id,
+                ms_id=ms.id,
+                server_id=container.server_id,
+                cpu_alloc_cores=container.cpu_alloc_cores,
+                ram_alloc_mb=container.ram_alloc_mb,
+            )
+
         freed_cpu = container.cpu_alloc_cores
         freed_ram = container.ram_alloc_mb
         removed = remove_container(self.world, container_id)
@@ -834,13 +851,26 @@ class Env:
     ) -> list[ResizeResult | SpawnResult | TerminateResult]:
         """Apply action proposals one-by-one in deterministic order.
 
-        Order lock: terminate → need_horizontal (log only) → resize → spawn;
+        Order lock: terminate → need_horizontal (log only) → shrink → grow → spawn;
         then ``ms_id``, then ``container_id``, then ``server_id``.
         """
+        def resize_priority(action: Any) -> int:
+            # Apply resource-releasing resizes before competing growth.
+            if getattr(action, "type", "") != "resize":
+                return 0
+            c = self.world.containers.get(action.container_id)
+            if c is None:
+                return 1
+            return int(
+                (action.cpu_alloc_cores is not None and action.cpu_alloc_cores > c.cpu_alloc_cores)
+                or (action.ram_alloc_mb is not None and action.ram_alloc_mb > c.ram_alloc_mb)
+            )
+
         ordered = sorted(
             actions,
             key=lambda a: (
                 _APPLY_RANK.get(getattr(a, "type", ""), 99),
+                resize_priority(a),
                 getattr(a, "ms_id", ""),
                 getattr(a, "container_id", "") or "",
                 getattr(a, "server_id", "") or "",

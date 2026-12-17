@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 
+from hierarchical_edge_sim.autoscaler.common.budget import subtract_pending
 from hierarchical_edge_sim.autoscaler.common.distribute import ReplicaView, replica_mu
 from hierarchical_edge_sim.env.api import Env, SpawnAction, TerminateAction
 from hierarchical_edge_sim.env.config import EPS, MicroserviceSpec, quantize_resource
@@ -80,7 +81,11 @@ def packed_spawn_size(
     free_ram: float,
     min_mu_step: float = 0.0,
 ) -> tuple[float, float, float, float] | None:
-    """Size a spawn as floor + leftover headroom so μ>0, or None if it cannot serve."""
+    """Pack positive residual demand into the available worker headroom.
+
+    min_mu_step is a fallback when no step can be inferred. A positive
+    residual or available room smaller than the step may still be served.
+    """
     ram_modeled = spec.ram_per_request_mb > EPS
     if free_cpu + EPS < spec.cpu_min_cores:
         return None
@@ -147,7 +152,7 @@ def horizontal_up(
         fc, fr = env.get_server_free(sid)
         free_cpu[sid] = fc
         free_ram[sid] = fr
-    _subtract_pending_resizes(env, pending_resize, free_cpu, free_ram)
+    subtract_pending(env, pending_resize, free_cpu, free_ram)
 
     ranked = rank_servers_for_spawn(env, ms_id, cluster_id)
     actions: list[SpawnAction] = []
@@ -205,7 +210,7 @@ def horizontal_down(
     n_live: int | None = None,
     fleet_replicas: list[ReplicaView] | None = None,
 ) -> list[TerminateAction]:
-    """Terminate local extras only (never the last fleet replica).
+    """Terminate local extras only (never the last home replica).
 
     Borrowed scale-down is ScheduleReleases (ξ), not this listing.
     """
@@ -219,7 +224,7 @@ def horizontal_down(
     )
     ranked = rank_reclaim_order(live, spec, ram_modeled)
     actions: list[TerminateAction] = []
-    remaining = n_live if n_live is not None else len(local)
+    remaining = min(n_live, len(local)) if n_live is not None else len(local)
     for r in ranked:
         if remaining - len(actions) <= 1:
             break
@@ -246,25 +251,3 @@ def horizontal_down(
             )
         )
     return actions
-
-
-def _subtract_pending_resizes(
-    env: Env,
-    pending_resize: list,
-    free_cpu: dict[str, float],
-    free_ram: dict[str, float],
-) -> None:
-    for action in pending_resize:
-        if getattr(action, "type", "") != "resize":
-            continue
-        cid = getattr(action, "container_id", "")
-        if cid not in env.world.containers:
-            continue
-        container = env.get_container(cid)
-        sid = container.server_id
-        if sid not in free_cpu:
-            continue
-        if action.cpu_alloc_cores is not None:
-            free_cpu[sid] -= float(action.cpu_alloc_cores) - container.cpu_alloc_cores
-        if action.ram_alloc_mb is not None:
-            free_ram[sid] -= float(action.ram_alloc_mb) - container.ram_alloc_mb
